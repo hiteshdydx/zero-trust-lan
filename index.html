@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zero Trust corporate LAN</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111318,#f2f4f7);--soft:light-dark(#555b66,#a9b0bc);--line:light-dark(#d9dce2,#323844);--wash:light-dark(#f3f4f6,#191e26);--red:light-dark(#d91e18,#ff6b63);--blue:light-dark(#0a5cff,#6ea0ff);--amber:light-dark(#ffb400,#ffc53d);--green:light-dark(#00864b,#35c98a);--grey:light-dark(#7b8290,#98a1b0);--vio:light-dark(#8b2fc9,#c58bf2)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.band>*{max-width:1240px;margin-inline:auto}
+h1,h2,h3{line-height:1.08;font-weight:800;margin:0 0 12px;text-wrap:balance}h1{font-size:clamp(32px,5vw,52px)}h2{font-size:clamp(25px,3vw,34px)}h3{font-size:18px}
+p{margin:0 0 14px;max-width:68ch}a{color:var(--blue)}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+button,select{font:600 16px Figtree,system-ui,sans-serif;min-height:44px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:8px;padding:6px 14px}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:start;vertical-align:top;padding:10px 12px 10px 0;border-bottom:1px solid var(--line)}th{color:var(--soft);font-weight:600}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:700px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--soft)}}
+</style></head><body>
+
+<style>
+.top{padding-bottom:20px}.by{display:flex;flex-wrap:wrap;gap:4px 20px;margin-bottom:22px}.by b{font-weight:800}
+.test{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px;margin:20px auto 0;align-items:end}
+.test label{display:grid;gap:5px;font-weight:600}
+#out{margin:14px auto 0;padding:14px 18px;border-radius:8px;color:#fff;background:#111318}#out b{font-weight:800;font-size:20px;margin-right:8px}
+#out.ok{background:#00713f}#out.no{background:#c01812}#out.login{background:#ffb400;color:#111}
+figure{margin:18px auto 0}svg{display:block;width:100%;min-width:680px;height:auto}
+svg text{font-family:Figtree,system-ui,sans-serif;fill:var(--ink)}.w text,text.w{fill:#fff}
+#flow path{fill:none;stroke:var(--ink);stroke-width:5;stroke-dasharray:3 13;stroke-linecap:round;animation:go .7s linear infinite}@keyframes go{to{stroke-dashoffset:-16}}
+figcaption,.note{color:var(--soft);font-size:14px;margin-top:10px}
+</style>
+<header class="band top">
+<div class="by"><b>Hitesh Sumarwal</b><span>Network Administrator L2, Jaipur</span><a href="mailto:sumarwalhitesh@gmail.com">sumarwalhitesh@gmail.com</a></div>
+<h1>Corporate LAN design with Zero Trust on Palo Alto</h1>
+<p>No user, device or VLAN is trusted by default. The Palo Alto firewall is the gateway for every VLAN, so traffic between segments has to pass a policy check. Two ISP links back each other up. Pick a source, a destination and a link state to see which rule decides and which ISP carries the traffic.</p>
+<div class="test"><label for="src">Who is connecting<select id="src"></select></label><label for="dst">What they want to reach<select id="dst"></select></label><label for="isp">Internet links<select id="isp"><option value="0">Both ISPs up</option><option value="1">ISP 1 down</option><option value="2">ISP 2 down</option></select></label></div>
+<div id="out" role="status" aria-live="polite"></div>
+<figure><div class="scroll" tabindex="0" aria-label="Network diagram, scrolls sideways on small screens">
+<svg viewBox="0 -90 1000 702" role="img" aria-label="Topology: the internet reaches the Palo Alto firewall over two links, ISP 1 and ISP 2, and remote users connect by SSL VPN. An 802.1Q trunk links the firewall to the core switch stack, which carries separate VLANs to the Users, Servers, DMZ, Guest and Management zones.">
+<g fill="none" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+<path id="l1" d="M410 -41H395L380 -26V130" stroke="var(--red)"/><path id="l2" d="M590 -41H605L620 -26V130" stroke="var(--vio)"/>
+<path d="M870 62V145L850 165H670" stroke="var(--grey)" stroke-dasharray="1 13"/>
+<path d="M440 200V340L425 355H125L110 370V432" stroke="var(--blue)"/>
+<path d="M470 200V365L455 380H320L305 395V432" stroke="var(--green)"/>
+<path d="M500 200V432" stroke="var(--red)"/>
+<path d="M530 200V365L545 380H680L695 395V432" stroke="var(--amber)"/>
+<path d="M560 200V340L575 355H875L890 370V432" stroke="var(--grey)"/></g>
+<g id="flow"></g>
+<g font-size="15" font-weight="600" text-anchor="middle">
+<g fill="var(--bg)" stroke="var(--ink)" stroke-width="3"><rect x="410" y="-64" width="180" height="46" rx="23"/><rect x="780" y="16" width="180" height="46" rx="23"/><rect x="285" y="10" width="190" height="58" rx="8" style="stroke:var(--red)"/><rect x="525" y="10" width="190" height="58" rx="8" style="stroke:var(--vio)"/></g>
+<text x="500" y="-36">Internet (Untrust)</text><text x="870" y="44">Remote users</text><text x="380" y="34" font-weight="800" font-size="17">ISP 1, 60 Mbps</text><text x="380" y="56">188.88.1.1/24</text><text x="620" y="34" font-weight="800" font-size="17">ISP 2, 100 Mbps</text><text x="620" y="56">200.10.10.1/24</text>
+<g class="w"><rect x="330" y="124" width="340" height="80" rx="8" fill="#111318" stroke="var(--ink)" stroke-width="2"/><text x="500" y="157" font-size="20" font-weight="800">Palo Alto PA-Series</text><text x="500" y="182" font-size="14">Gateway for every VLAN, default deny</text></g>
+<rect x="330" y="272" width="340" height="52" rx="8" fill="var(--bg)" stroke="var(--ink)" stroke-width="3"/><text x="500" y="304" font-size="17" font-weight="800">Core switch stack (L2 only)</text></g>
+<g font-size="14"><text x="366" y="101" text-anchor="end">ethernet1/1</text><text x="642" y="101">ethernet1/3</text><text x="764" y="150">SSL VPN</text><text x="576" y="243">802.1Q trunk, ethernet1/2</text></g>
+<g id="cards"></g><g id="x"></g>
+</svg></div><figcaption>Each coloured line is one security zone carried over the same trunk. The dotted moving line is the flow you selected.</figcaption></figure>
+</header>
+
+<style>.plan{background:var(--wash)}.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px}</style>
+<section class="band plan"><h2>Every segment gets its own VLAN and gateway</h2>
+<table class="stack"><thead><tr><th>Zone</th><th>VLAN</th><th>Subnet</th><th>Firewall interface</th><th>What lives here</th></tr></thead><tbody id="vl"></tbody></table>
+<p class="note">Addresses, host names and object names on this page are sample values, not those of a live network.</p></section>
+
+<section class="band"><h2>If one ISP fails, traffic moves to the other</h2>
+<p>IT and Staff use the 100 Mbps ISP 2 link through policy-based forwarding. The DMZ FTP server is published on the 60 Mbps ISP 1 link, and everything else follows the default route to ISP 1.</p>
+<table class="stack" id="fo"><thead><tr><th>Traffic</th><th>Normal path</th><th>When that link fails</th><th>What makes the switch</th></tr></thead><tbody>
+<tr><td><i class="dot" style="background:var(--vio)"></i>VLAN 10 IT</td><td>ISP 2</td><td>ISP 1</td><td>Forwarding rule is disabled, default route takes over</td></tr>
+<tr><td><i class="dot" style="background:var(--vio)"></i>VLAN 20 Staff</td><td>ISP 2</td><td>ISP 1</td><td>Forwarding rule is disabled, default route takes over</td></tr>
+<tr><td><i class="dot" style="background:var(--red)"></i>VLAN 40 Guest and VLAN 50 Servers</td><td>ISP 1</td><td>ISP 2</td><td>ISP 1 route is withdrawn, backup route with metric 20 takes over</td></tr>
+<tr><td><i class="dot" style="background:var(--red)"></i>VLAN 30 DMZ FTP server and SSL VPN, inbound</td><td>ISP 1</td><td>Not reachable</td><td>Published on an ISP 1 address only</td></tr></tbody></table>
+<p class="note">The firewall pings a public address through each link every 3 seconds and fails over after 5 missed replies. When the link recovers, traffic returns to its normal path.</p></section>
+
+<style>#rules tr.hit td{background:var(--amber);color:#111}#rules td:first-child{padding-left:8px;font-weight:600}</style>
+<section class="band"><h2>Traffic passes only when all conditions of a rule match</h2>
+<p>Rules are read from top to bottom and the first match wins. The rule used by the flow you selected above is highlighted. Every allow rule carries the threat prevention profile group and logs at session end.</p>
+<table class="stack" id="rules"><thead><tr><th>Rule</th><th>From</th><th>To</th><th>User</th><th>Destination</th><th>Applications</th><th>Action</th></tr></thead><tbody></tbody></table></section>
+
+<style>.how{background:var(--wash)}.how ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px;margin:20px auto 0}.how h3.sub{font-size:22px;margin:34px auto 6px}.how td b{color:var(--red)}.how td b.y{color:var(--green)}.how li{background:var(--bg);border-top:7px solid var(--blue);border-radius:8px;padding:16px 18px}.how li p{margin:0}</style>
+<section class="band how"><h2>Staff VLAN 20 gets access by login, not by IP address</h2>
+<p>The firewall must know which AD DS user is behind an address before it allows internet or application access.</p>
+<ol><li><h3>Staff member logs in</h3><p>The PC signs in to the domain, and the AD DS domain controller checks the username and password.</p></li>
+<li><h3>Firewall learns the user</h3><p>User-ID reads the login event from the domain controller and maps the user name to the PC address.</p></li>
+<li><h3>Group decides access</h3><p>The staff group gets internet. Members of hr or finance also reach their own application.</p></li>
+<li><h3>No login, no access</h3><p>An unknown user is sent to Captive Portal and must sign in with the same AD DS account.</p></li></ol>
+<p class="note">Before login, a PC can reach only the domain controller itself, for DNS, DHCP and authentication.</p>
+<h3 class="sub">Same VLAN, different websites for each user</h3>
+<p>user01 and user02 both sit in VLAN 20. User-ID matches each one to a separate rule with its own URL Filtering profile, so the limits follow the login even if they swap PCs.</p>
+<table class="stack"><thead><tr><th>User</th><th>Social media</th><th>Video streaming</th><th>Rule</th><th>URL Filtering profile</th></tr></thead><tbody>
+<tr><td>user01</td><td><b>Blocked</b></td><td><b class="y">Allowed</b></td><td>User01-to-Internet</td><td>URL-User01</td></tr>
+<tr><td>user02</td><td><b class="y">Allowed</b></td><td><b>Blocked</b></td><td>User02-to-Internet</td><td>URL-User02</td></tr></tbody></table></section>
+
+<style>.why{background:#111318;color:#fff}.why>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:26px 36px;margin-top:22px}.why p{margin:0;color:#d5d9e0}.why h3{margin-bottom:6px}</style>
+<section class="band why"><h2>How the design applies Zero Trust</h2><div>
+<article><h3>Segments cannot talk directly</h3><p>The core switch has no routed interfaces for user or server VLANs. Even IT to Staff, which share a zone, must cross the firewall and is denied.</p></article>
+<article><h3>Identity, not IP address</h3><p>User-ID reads logins from Active Directory. Rules name the IT, HR and Finance groups, so access follows the person on the LAN or on VPN.</p></article>
+<article><h3>Unknown users must log in</h3><p>Web traffic from an unidentified user in the Users zone is sent to Captive Portal before any internet rule can match.</p></article>
+<article><h3>Applications, not open ports</h3><p>App-ID with application-default means FTP is accepted only as FTP on its own port. Internal users have no rule to the DMZ, so the FTP server serves the public only.</p></article>
+<article><h3>Allowed traffic is still inspected</h3><p>Antivirus, Anti-Spyware, Vulnerability Protection, URL Filtering and File Blocking run on every allow rule. Guests, user01 and user02 each have their own URL Filtering profile.</p></article>
+<article><h3>Known limits</h3><p>Two devices in the same VLAN switch locally and do not reach the firewall. Protected ports on the access switches block that path. FTP is not encrypted, so the public server should hold only public files.</p></article>
+</div></section>
+
+<style>.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.tabs [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+pre{background:var(--wash);border-radius:8px;padding:18px;margin:0 auto;font:14px/1.6 ui-monospace,Consolas,monospace;max-height:560px;overflow:auto}#copy{margin-left:auto;border-color:var(--blue);color:var(--blue)}</style>
+<section class="band"><h2>Configuration</h2>
+<p>PAN-OS set commands and Cisco IOS for the design above. Keys and passwords are left as placeholders.</p>
+<div class="tabs" id="tabs"></div><pre tabindex="0"><code id="cfg"></code></pre></section>
+
+<footer class="band plan"><p><b>Hitesh Sumarwal</b><br>Routing and switching, Palo Alto, Fortinet and Sophos firewalls<br><a href="mailto:sumarwalhitesh@gmail.com">sumarwalhitesh@gmail.com</a></p></footer>
+
+<script>{
+const $=i=>document.getElementById(i),C={Users:'blue',Servers:'green',DMZ:'red',Guest:'amber',Management:'grey'};
+const V=[['Users',10,'IT department'],['Users',20,'Staff (HR, Finance), access by AD DS login with User-ID'],['DMZ',30,'FTP server, open to the public only'],['Guest',40,'Visitor Wi-Fi, internet only with URL filtering'],['Servers',50,'AD DS domain controller, DNS, HR and Finance apps'],['Management',98,'IT admin workstations'],['Management',99,'Firewall and switch management']];
+$('vl').innerHTML=V.map(([z,v,d])=>`<tr><td><i class="dot" style="background:var(--${C[z]})"></i>${z}</td><td>${v}</td><td>10.10.${v}.0/24</td><td>ethernet1/2.${v}</td><td>${d}</td></tr>`).join('');
+const cards=[['Users',110,'#0a5cff',['VLAN 10  IT','VLAN 20  Staff','User-ID from AD DS']],['Servers',305,'#00864b',['VLAN 50','AD DS and DNS','HR and Finance apps']],['DMZ',500,'#d91e18',['VLAN 30','Public FTP server','ISP 1, 60 Mbps']],['Guest',695,'#ffb400',['VLAN 40','Internet only','URL filtering']],['Management',890,'#5b6270',['VLAN 98  Admins','VLAN 99  Devices','SSH and HTTPS']]];
+$('cards').innerHTML=cards.map(([n,x,c,l])=>`<rect x="${x-88}" y="432" width="176" height="160" rx="8" fill="var(--bg)" stroke="${c}" stroke-width="3"/><path d="M${x-88} 474V440a8 8 0 0 1 8-8H${x+80}a8 8 0 0 1 8 8V474Z" fill="${c}"/><text x="${x}" y="460" text-anchor="middle" font-size="18" font-weight="800" style="fill:${n=='Guest'?'#111':'#fff'}">${n}</text>`+l.map((t,i)=>`<text x="${x}" y="${504+i*30}" text-anchor="middle" font-size="15">${t}</text>`).join('')).join('');
+const R=[
+['Admin-to-Devices',['Management'],['Management'],'it-admins',['net-device-mgmt'],['ssh','ssl','panos-web-interface']],
+['Clients-to-AD',['Users','VPN'],['Servers'],'any',['srv-ad'],['dns','dhcp','kerberos','ldap','ntp','ms-ds-smb','msrpc']],
+['HR-to-HR-App',['Users','VPN'],['Servers'],'hr',['srv-hr'],['ssl']],
+['Finance-to-Fin-App',['Users','VPN'],['Servers'],'finance',['srv-finance'],['ssl']],
+['IT-RDP-Servers',['Users','VPN'],['Servers'],'it',['net-servers'],['ms-rdp']],
+['IT-to-Internet',['Users'],['Untrust'],'it',['any'],['ms-office365','ssl','web-browsing'],'net-it'],
+['User01-to-Internet',['Users'],['Untrust'],'user01',['any'],['ms-office365','ssl','web-browsing','social-apps','streaming-apps'],'net-staff'],
+['User02-to-Internet',['Users'],['Untrust'],'user02',['any'],['ms-office365','ssl','web-browsing','social-apps','streaming-apps'],'net-staff'],
+['Staff-to-Internet',['Users'],['Untrust'],'staff',['any'],['ms-office365','ssl','web-browsing'],'net-staff'],
+['AD-DNS-Out',['Servers'],['Untrust'],'any',['any'],['dns','ntp'],'srv-ad'],
+['Guest-to-Internet',['Guest'],['Untrust'],'any',['any'],['dns','ssl','web-browsing','social-apps','streaming-apps']],
+['Internet-to-DMZ-FTP',['Untrust'],['DMZ'],'any',['pub-ftp'],['ftp']],
+['VPN-Termination',['Untrust'],['Untrust'],'any',['pub-vpn'],['ssl','panos-global-protect']]];
+const D=[['intrazone-default','Same zone'],['interzone-default','Different zone']];
+document.querySelector('#rules tbody').innerHTML=R.map(r=>`<tr id="r-${r[0]}"><td>${r[0]}</td><td>${r[1].join(', ')}${r[6]?' ('+r[6]+')':''}</td><td>${r[2].join(', ')}</td><td>${r[3]}</td><td>${r[4]}</td><td>${r[5].join(', ')}</td><td>Allow</td></tr>`).join('')+D.map(d=>`<tr id="r-${d[0]}"><td>${d[0]}</td><td>any</td><td>${d[1]}</td><td>any</td><td>any</td><td>any</td><td>Deny and log</td></tr>`).join('');
+const S=[['IT engineer (VLAN 10)','Users','it',2,'net-it'],['user01 (Staff VLAN 20)','Users','user01',2,'net-staff'],['user02 (Staff VLAN 20)','Users','user02',2,'net-staff'],['HR staff (VLAN 20)','Users','hr',2,'net-staff'],['Finance staff (VLAN 20)','Users','finance',2,'net-staff'],['Unidentified user on Staff VLAN 20','Users','',2],['Guest on Wi-Fi (VLAN 40)','Guest',''],['IT admin workstation','Management','it-admins'],['HR employee on remote VPN','VPN','hr'],['Someone on the internet','Untrust',''],['DMZ FTP server (VLAN 30)','DMZ','']];
+const T=[['A website (HTTPS)','Untrust','net','ssl'],['A social media site','Untrust','net','social-apps','social media'],['A video streaming site','Untrust','net','streaming-apps','streaming'],['A gambling website','Untrust','net','ssl','gambling'],['HR application (HTTPS)','Servers','srv-hr','ssl'],['Finance application (HTTPS)','Servers','srv-finance','ssl'],['Domain controller (DNS)','Servers','srv-ad','dns'],['Server desktop (RDP)','Servers','net-servers','ms-rdp'],['Microsoft 365','Untrust','net','ms-office365'],['FTP server in DMZ','DMZ','pub-ftp','ftp'],['Switch management (SSH)','Management','net-device-mgmt','ssh'],['A PC in the Staff VLAN (RDP)','Users','pc','ms-rdp']];
+const P={Untrust:'M410 -41H395L380 -26V124',VPN:'M870 62V145L850 165H670',Users:'M110 432V370L125 355H425L440 340V204',Servers:'M305 432V395L320 380H455L470 365V204',DMZ:'M500 432V204',Guest:'M695 432V395L680 380H545L530 365V204',Management:'M890 432V370L875 355H575L560 340V204'};
+const B={Users:'M440 204V340L425 355H125L110 370V432',Servers:'M470 204V365L455 380H320L305 395V432',DMZ:'M500 204V432',Guest:'M530 204V365L545 380H680L695 395V432',Management:'M560 204V340L575 355H875L890 370V432'};
+$('src').innerHTML=S.map((s,i)=>`<option value="${i}">${s[0]}</option>`).join('');$('dst').innerHTML=T.map((s,i)=>`<option value="${i}">${s[0]}</option>`).join('');
+const run=()=>{const s=S[$('src').value],t=T[$('dst').value],o=$('out');
+const outside=s[1]=='Untrust'&&t[1]=='Untrust';
+const m=R.find(r=>(!r[6]||r[6]==s[4])&&r[1].includes(s[1])&&r[2].includes(t[1])&&(r[3]=='any'||r[3]==s[2]||r[3]=='staff'&&['hr','finance','user01','user02'].includes(s[2]))&&(r[4][0]=='any'||r[4][0]==t[2])&&r[5].includes(t[3]));
+const login=!m&&s[1]=='Users'&&!s[2]&&['ssl','ms-office365','social-apps','streaming-apps'].includes(t[3]);
+const E={1:'M380 124V-26L395 -41H410',2:'M620 124V-26L605 -41H590'},down=+$('isp').value,pref=s[3]||1,eg=pref==down?3-pref:pref,cut=!outside&&down==1&&(s[1]=='Untrust'||s[1]=='VPN');
+for(const i of [1,2])$('l'+i).style.opacity=i==down?.2:1;
+const dead=down?`<circle cx="${down==1?380:620}" cy="96" r="15" fill="#c01812"/><path d="M${down==1?374:614} 90l12 12m0-12l-12 12" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>`:'';
+const local=t[2]=='pc'&&s[3]==2&&!s[0].includes('10'),bad=m&&t[4]&&(t[4]=='gambling'||m[0]=='User01-to-Internet'&&t[4]=='social media'||m[0]=='User02-to-Internet'&&t[4]=='streaming');
+const same=s[1]==t[1],name=outside||cut||local?'':m?m[0]:same?D[0][0]:D[1][0];
+document.querySelectorAll('.hit').forEach(e=>e.classList.remove('hit'));if(name)$('r-'+name).classList.add('hit');
+o.className=outside?'':cut||local||bad?'no':m?'ok':login?'login':'no';
+o.innerHTML=outside?'<b>Not our traffic</b>Internet to internet traffic never reaches this firewall.':cut?'<b>Not reachable</b>This entry point is published on ISP 1 only, so it is offline until ISP 1 returns.':local?'<b>Blocked at the switch</b>Both PCs are in VLAN 20, so the firewall never sees this. Protected ports on the access switch stop it.':bad?`<b>Blocked page</b>Rule ${name} matches, but its URL Filtering profile blocks the ${t[4]} category.`:m?`<b>Allowed</b>Matches rule ${name}, then inspected by the threat prevention profiles.${t[1]=='Untrust'?` Leaves through ISP ${eg}${eg==pref?'.':`, because ISP ${pref} is down.`}`:''}`:login?'<b>Login needed</b>Captive Portal asks for the AD DS username and password. Until then the flow is denied, and afterwards their AD group decides.':`<b>Denied</b>No allow rule matches, so ${name} drops and logs it.`;
+$('flow').innerHTML=outside||cut||local?'':`<path d="${P[s[1]]}"/>`+(m&&!bad?`<path d="${t[1]=='Untrust'?E[eg]:B[t[1]]}"/>`:'');
+$('x').innerHTML=dead+(outside||cut||local||m&&!bad?'':`<circle cx="670" cy="124" r="20" fill="${login?'#ffb400':'#c01812'}" stroke="var(--bg)" stroke-width="3"/>`+(login?'<text x="670" y="131" text-anchor="middle" font-size="20" font-weight="800" style="fill:#111">?</text>':'<path d="M662 116l16 16m0-16l-16 16" stroke="#fff" stroke-width="4" stroke-linecap="round"/>'))};
+$('src').onchange=$('dst').onchange=$('isp').onchange=run;run();
+const u=[10,20,30,40,50,98,99],zs=Object.keys(C),q=a=>a.length>1?`[ ${a.join(' ')} ]`:a[0],usr=x=>x=='any'?x:'corp\\'+x;
+const F={
+'Interfaces and zones':`# ISP 1 and ISP 2 (the ISP routers are 188.88.1.1 and 200.10.10.1)
+set network interface ethernet ethernet1/1 layer3 ip 188.88.1.2/24
+set network interface ethernet ethernet1/3 layer3 ip 200.10.10.2/24
+
+# One tagged sub-interface per VLAN
+${u.map(v=>`set network interface ethernet ethernet1/2 layer3 units ethernet1/2.${v} tag ${v}
+set network interface ethernet ethernet1/2 layer3 units ethernet1/2.${v} ip 10.10.${v}.1/24`).join('\n')}
+set network interface tunnel units tunnel.1
+
+# Zones
+set zone Untrust network layer3 [ ethernet1/1 ethernet1/3 ]
+${zs.map(z=>`set zone ${z} network layer3 ${q(V.filter(r=>r[0]==z).map(r=>'ethernet1/2.'+r[1]))}`).join('\n')}
+set zone VPN network layer3 tunnel.1
+
+# Virtual router
+set network virtual-router default interface [ ethernet1/1 ethernet1/3 ${u.map(v=>'ethernet1/2.'+v).join(' ')} tunnel.1 ]
+
+# Firewall management only from the admin VLAN
+set network profiles interface-management-profile Admin-Only https yes ssh yes permitted-ip 10.10.98.0/24
+set network interface ethernet ethernet1/2 layer3 units ethernet1/2.99 interface-management-profile Admin-Only`,
+'Security policy':`# Address objects
+set address srv-ad ip-netmask 10.10.50.10/32
+set address srv-hr ip-netmask 10.10.50.20/32
+set address srv-finance ip-netmask 10.10.50.30/32
+set address net-it ip-netmask 10.10.10.0/24
+set address net-staff ip-netmask 10.10.20.0/24
+set address net-servers ip-netmask 10.10.50.0/24
+set address net-device-mgmt ip-netmask 10.10.99.0/24
+set address pub-ftp ip-netmask 188.88.1.10/32
+set address pub-vpn ip-netmask 188.88.1.2/32
+
+# Threat prevention group for allow rules without their own group
+set profile-group ZT-Inspect virus default spyware strict vulnerability strict url-filtering default file-blocking "strict file blocking"
+
+# Application groups
+set application-group social-apps members [ facebook instagram linkedin twitter ]
+set application-group streaming-apps members [ youtube netflix ]
+
+# user01: social media blocked, streaming allowed
+set profiles url-filtering URL-User01 block [ social-networking adult gambling malware phishing command-and-control hacking ]
+set profiles url-filtering URL-User01 alert streaming-media
+set profile-group ZT-User01 virus default spyware strict vulnerability strict url-filtering URL-User01 file-blocking "strict file blocking"
+
+# user02: social media allowed, streaming blocked
+set profiles url-filtering URL-User02 block [ streaming-media adult gambling malware phishing command-and-control hacking ]
+set profiles url-filtering URL-User02 alert social-networking
+set profile-group ZT-User02 virus default spyware strict vulnerability strict url-filtering URL-User02 file-blocking "strict file blocking"
+
+# Stricter URL filtering for guests
+set profiles url-filtering Guest-URL block [ adult gambling malware phishing command-and-control hacking peer-to-peer proxy-avoidance-and-anonymizers ]
+set profiles url-filtering Guest-URL alert [ streaming-media social-networking ]
+set profile-group ZT-Guest virus default spyware strict vulnerability strict url-filtering Guest-URL file-blocking "strict file blocking"
+
+${R.map(r=>`set rulebase security rules ${r[0]} from ${q(r[1])} to ${q(r[2])} source ${r[6]||'any'} destination ${r[4]} source-user ${usr(r[3])} category any application ${q(r[5])} service application-default action allow log-end yes profile-setting group ${r[1][0]=='Guest'?'ZT-Guest':/^User0/.test(r[0])?'ZT-'+r[0].slice(0,6):'ZT-Inspect'}`).join('\n')}
+
+# Default deny, inside a zone and between zones
+${D.map(d=>`set rulebase default-security-rules rules ${d[0]} action deny
+set rulebase default-security-rules rules ${d[0]} log-end yes`).join('\n')}`,
+'User-ID':`# Read logins and groups from AD DS
+set zone Users enable-user-identification yes
+set zone VPN enable-user-identification yes
+set zone Management enable-user-identification yes
+set user-id-collector server-monitor DC1 active-directory host 10.10.50.10
+set shared server-profile ldap LDAP-Corp server DC1 address 10.10.50.10 port 636
+set shared server-profile ldap LDAP-Corp base DC=corp,DC=example
+set shared server-profile ldap LDAP-Corp bind-dn svc-paloalto@corp.example
+set shared server-profile ldap LDAP-Corp bind-password <PASSWORD>
+set group-mapping AD-Groups server-profile LDAP-Corp
+# hr and finance are members of the staff group
+set group-mapping AD-Groups group-include-list [ "cn=it,ou=groups,dc=corp,dc=example" "cn=it-admins,ou=groups,dc=corp,dc=example" "cn=staff,ou=groups,dc=corp,dc=example" "cn=hr,ou=groups,dc=corp,dc=example" "cn=finance,ou=groups,dc=corp,dc=example" ]
+
+# Captive Portal checks the login against the same AD DS
+set shared authentication-profile AD-Login method ldap server-profile LDAP-Corp
+set shared authentication-profile AD-Login method ldap login-attribute sAMAccountName
+set shared authentication-profile AD-Login allow-list all
+set captive-portal enable-captive-portal yes
+set captive-portal authentication-profile AD-Login
+
+# Unknown users get the Captive Portal login form
+set rulebase authentication rules CP-Unknown from Users to any source any destination any source-user unknown category any service [ service-http service-https ] authentication-enforcement default-web-form`,
+'Dual ISP and NAT':`# Default route: ISP 1 first, ISP 2 as backup
+set network virtual-router default routing-table ip static-route Default-ISP1 destination 0.0.0.0/0 interface ethernet1/1 nexthop ip-address 188.88.1.1
+set network virtual-router default routing-table ip static-route Default-ISP1 metric 10
+set network virtual-router default routing-table ip static-route Default-ISP2 destination 0.0.0.0/0 interface ethernet1/3 nexthop ip-address 200.10.10.1
+set network virtual-router default routing-table ip static-route Default-ISP2 metric 20
+
+# Withdraw the ISP 1 route when the internet is not reachable through it
+set network virtual-router default routing-table ip static-route Default-ISP1 path-monitor enable yes
+set network virtual-router default routing-table ip static-route Default-ISP1 path-monitor failure-condition any
+set network virtual-router default routing-table ip static-route Default-ISP1 path-monitor monitor-destinations ISP1-Check enable yes source 188.88.1.2/24 destination 8.8.8.8 interval 3 count 5
+
+# IT (VLAN 10) and Staff (VLAN 20) use ISP 2 for internet traffic
+set network profiles monitor-profile ISP-Failover action fail-over interval 3 threshold 5
+set rulebase pbf rules IT-Staff-ISP2 from zone Users
+set rulebase pbf rules IT-Staff-ISP2 source [ 10.10.10.0/24 10.10.20.0/24 ]
+set rulebase pbf rules IT-Staff-ISP2 destination 10.10.0.0/16
+set rulebase pbf rules IT-Staff-ISP2 negate-destination yes
+set rulebase pbf rules IT-Staff-ISP2 source-user any application any service any
+set rulebase pbf rules IT-Staff-ISP2 action forward egress-interface ethernet1/3
+set rulebase pbf rules IT-Staff-ISP2 action forward nexthop ip-address 200.10.10.1
+
+# If ISP 2 fails, disable the rule so the route to ISP 1 is used
+set rulebase pbf rules IT-Staff-ISP2 action forward monitor profile ISP-Failover disable-if-unreachable yes ip-address 1.1.1.1
+
+# Source NAT follows whichever link the traffic leaves on
+set rulebase nat rules SNAT-ISP1 from [ Users Servers Guest ] to Untrust to-interface ethernet1/1 source any destination any service any source-translation dynamic-ip-and-port interface-address interface ethernet1/1
+set rulebase nat rules SNAT-ISP2 from [ Users Servers Guest ] to Untrust to-interface ethernet1/3 source any destination any service any source-translation dynamic-ip-and-port interface-address interface ethernet1/3
+
+# Destination NAT for the public FTP server, published on ISP 1
+set service svc-ftp protocol tcp port 21
+set rulebase nat rules DMZ-FTP-DNAT from Untrust to Untrust source any destination pub-ftp service svc-ftp destination-translation translated-address 10.10.30.10
+
+# Remote users: SSL VPN with GlobalProtect portal and gateway on
+# ethernet1/1, with tunnel.1 in the VPN zone`,
+'Cisco switches':`! ---------- Core stack: Layer 2 only ----------
+hostname CORE-SW
+vtp mode transparent
+${V.map((r)=>`vlan ${r[1]}
+ name ${{10:'IT',20:'STAFF',30:'DMZ',40:'GUEST',50:'SERVERS',98:'ADMIN',99:'DEVICE-MGMT'}[r[1]]}`).join('\n')}
+vlan 999
+ name UNUSED-NATIVE
+spanning-tree mode rapid-pvst
+spanning-tree vlan 1-999 priority 4096
+!
+interface GigabitEthernet1/0/1
+ description Trunk to Palo Alto ethernet1/2
+ switchport mode trunk
+ switchport trunk native vlan 999
+ switchport trunk allowed vlan ${u.join(',')}
+!
+interface Vlan99
+ ip address 10.10.99.11 255.255.255.0
+ no shutdown
+no ip routing
+ip default-gateway 10.10.99.1
+!
+! ---------- Access switch: Staff user ports ----------
+interface range GigabitEthernet1/0/1 - 20
+ switchport mode access
+ switchport access vlan 20
+ switchport protected
+ switchport port-security
+ switchport port-security maximum 2
+ switchport port-security violation restrict
+ spanning-tree portfast
+ spanning-tree bpduguard enable
+!
+! ---------- Management access ----------
+ip access-list standard ADMIN-ONLY
+ permit 10.10.98.0 0.0.0.255
+line vty 0 15
+ access-class ADMIN-ONLY in
+ transport input ssh
+ login local`,
+'Checks':`# Would a guest reach a server over RDP? Expect the default deny rule
+test security-policy-match from Guest to Servers source 10.10.40.25 destination 10.10.50.10 protocol 6 destination-port 3389
+
+# Can the public reach the FTP server? Expect Internet-to-DMZ-FTP
+test security-policy-match from Untrust to DMZ source 198.51.100.7 destination 188.88.1.10 protocol 6 destination-port 21 application ftp
+
+# Is User-ID mapping staff logins and groups from AD DS?
+show user ip-user-mapping all
+show user group list
+show user server-monitor state all
+
+# Which rule does user01 hit? Expect User01-to-Internet
+test security-policy-match from Users to Untrust source 10.10.20.21 destination 8.8.8.8 protocol 6 destination-port 443 application ssl source-user corp\\user01
+
+# Which category is a site in?
+test url facebook.com
+test url youtube.com
+
+# Dual ISP: active route, path monitor and forwarding rule state
+show routing route
+show routing path-monitor
+show pbf rule all
+
+# Which link would an IT user take? Expect ethernet1/3
+test pbf-policy-match from Users source 10.10.10.25 destination 8.8.8.8 protocol 6 destination-port 443
+
+# Live sessions
+show session all filter from Users to Servers
+
+! On the switches
+show interfaces trunk
+show vlan brief
+show port-security
+show spanning-tree summary`};
+const K=Object.keys(F);$('tabs').innerHTML=K.map((k,i)=>`<button id="tab-${i}">${k}</button>`).join('')+'<button id="copy">Copy</button>';
+const show=i=>{K.forEach((_,j)=>$('tab-'+j).setAttribute('aria-pressed',i==j));$('cfg').textContent=F[K[i]];$('cfg').parentNode.scrollTop=0;$('copy').textContent='Copy'};
+K.forEach((_,i)=>$('tab-'+i).onclick=()=>show(i));show(0);
+$('copy').onclick=()=>navigator.clipboard.writeText($('cfg').textContent).then(()=>$('copy').textContent='Copied',()=>$('copy').textContent='Select text to copy');
+document.querySelectorAll('.stack').forEach(t=>t.querySelectorAll('tbody td').forEach(c=>c.dataset.l=t.rows[0].cells[c.cellIndex].textContent));
+}</script></body></html>
